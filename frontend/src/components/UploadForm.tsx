@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MetaTag } from "@/components/TagChip";
 import { api, getToken, saveToken } from "@/lib/api";
+import { connectBrowserWallet, listModelWithWallet } from "@/lib/contracts";
 
 export function UploadForm() {
   const router = useRouter();
@@ -23,15 +24,8 @@ export function UploadForm() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function ensureToken() {
-    const existing = getToken();
-    if (existing) return existing;
-    const wallet = await api.wallet(
-      `0x${Math.random().toString(16).slice(2, 6)}...${Math.random()
-        .toString(16)
-        .slice(2, 6)}`,
-      "CREATOR",
-    );
+  async function ensureToken(address: string) {
+    const wallet = await api.wallet(address, "CREATOR");
     saveToken(wallet.token);
     return wallet.token;
   }
@@ -42,7 +36,14 @@ export function UploadForm() {
     setError(null);
     setMessage(null);
     try {
-      const token = await ensureToken();
+      // 1. Connect MetaMask to get creator address
+      const walletConn = await connectBrowserWallet();
+      const creatorAddress = walletConn.address;
+
+      // 2. Always get a fresh session token for this wallet address
+      const token = await ensureToken(creatorAddress);
+
+      // 3. Create model metadata on backend with walletSigned=true
       const res = await api.createModel(
         {
           name,
@@ -52,10 +53,27 @@ export function UploadForm() {
           tags,
           priceEth,
           framework,
-          creator: "@VinciLabs",
+          creator: creatorAddress,
+          walletSigned: true,
+          walletAddress: creatorAddress,
         },
         token,
       );
+
+      // 4. List model on-chain using MetaMask
+      const onChainResult = await listModelWithWallet({
+        slug: res.model.slug,
+        metadataURI: `https://NuvyraHub.local/metadata/${res.model.slug}.json`,
+        priceEth: String(priceEth),
+        royaltyBps: 500,
+      });
+
+      // 5. Confirm listing with backend
+      await api.chainListConfirm(res.model.slug, {
+        txHash: onChainResult.txHash,
+        walletAddress: onChainResult.creator,
+      });
+
       setMessage(`Published ${res.model.name}`);
       router.push(`/models/${res.model.slug}`);
     } catch (err) {

@@ -17,6 +17,7 @@ export type ApiModel = {
   description: string;
   version: string;
   status: "Active" | "Compiling" | "Paused";
+  creatorWalletAddress?: string;
 };
 
 export type ModelsResponse = {
@@ -180,6 +181,14 @@ export const api = {
     body: { txHash: string; walletAddress: string },
   ) =>
     request(`/api/chain/acquire/${slug}`, {
+      method: "POST",
+      body: JSON.stringify({ mode: "confirm", ...body }),
+    }),
+  chainListConfirm: (
+    slug: string,
+    body: { txHash: string; walletAddress: string },
+  ) =>
+    request<{ model: ApiModel; txHash: string }>(`/api/chain/list/${slug}`, {
       method: "POST",
       body: JSON.stringify({ mode: "confirm", ...body }),
     }),

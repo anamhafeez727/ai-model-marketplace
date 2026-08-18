@@ -16,6 +16,7 @@ export type Model = {
   description: string;
   version: string;
   status: "Active" | "Compiling" | "Paused";
+  creatorWalletAddress?: string;
   createdAt: string;
   updatedAt: string;
 };

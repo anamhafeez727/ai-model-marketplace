@@ -69,6 +69,8 @@ const createSchema = z.object({
   image: z.string().optional(),
   framework: z.enum(["PyTorch", "TensorFlow", "ONNX"]).optional(),
   creator: z.string().optional(),
+  walletSigned: z.boolean().optional(),
+  walletAddress: z.string().optional(),
 });
 
 modelsRouter.post("/", requireAuth, async (req: AuthedRequest, res) => {
@@ -83,6 +85,20 @@ modelsRouter.post("/", requireAuth, async (req: AuthedRequest, res) => {
     ...data,
     creator: data.creator || req.user?.email || "@anonymous",
   });
+
+  if (data.walletSigned && data.walletAddress) {
+    model.creatorWalletAddress = data.walletAddress;
+    model.creator = data.walletAddress;
+    if (req.user) {
+      req.user.walletAddress = data.walletAddress;
+    }
+    res.status(201).json({
+      model,
+      onChain: { skipped: true },
+      message: "Model persisted. Complete listing signing in wallet.",
+    });
+    return;
+  }
 
   let onChain: unknown = null;
   try {

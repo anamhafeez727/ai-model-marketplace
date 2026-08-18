@@ -7,7 +7,7 @@ async function main() {
     "..",
     "artifacts",
     "contracts",
-    "NuvyraHubMarketplace.sol",
+    "NeuralHubMarketplace.sol",
     "NuvyraHubMarketplace.json",
   );
 
