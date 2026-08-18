@@ -52,6 +52,12 @@ chainRouter.get("/listing/:slug", async (req, res) => {
   }
 });
 
+const listSchema = z.object({
+  mode: z.enum(["relay", "tx", "confirm"]).default("relay"),
+  txHash: z.string().optional(),
+  walletAddress: z.string().optional(),
+});
+
 chainRouter.post("/list/:slug", optionalAuth, async (req: AuthedRequest, res) => {
   const model = findModel(req.params.slug);
   if (!model) {
@@ -59,7 +65,13 @@ chainRouter.post("/list/:slug", optionalAuth, async (req: AuthedRequest, res) =>
     return;
   }
 
-  const mode = req.query.mode === "tx" ? "tx" : "relay";
+  const parsed = listSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "ValidationError", details: parsed.error.flatten() });
+    return;
+  }
+
+  const mode = parsed.data.mode || (req.query.mode === "tx" ? "tx" : "relay");
 
   try {
     if (mode === "tx") {
@@ -70,6 +82,30 @@ chainRouter.post("/list/:slug", optionalAuth, async (req: AuthedRequest, res) =>
         royaltyBps: 500,
       });
       res.json({ mode: "tx", tx, model });
+      return;
+    }
+
+    if (mode === "confirm") {
+      const { txHash, walletAddress } = parsed.data;
+      if (!txHash) {
+        res.status(400).json({ error: "ValidationError", message: "txHash required" });
+        return;
+      }
+      model.creatorWalletAddress = walletAddress;
+      if (walletAddress) {
+        model.creator = walletAddress;
+      }
+      if (req.user && walletAddress) {
+        req.user.walletAddress = walletAddress;
+      }
+      let listing = null;
+      try {
+        const { getOnChainListing } = await import("../chain/marketplace");
+        listing = await getOnChainListing(model.slug);
+      } catch (error) {
+        console.warn(`[Confirm Listing] Failed to retrieve on-chain listing for slug=${model.slug}:`, error);
+      }
+      res.status(201).json({ mode: "confirm", listing, model, txHash });
       return;
     }
 
